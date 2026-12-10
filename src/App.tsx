@@ -1,128 +1,71 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import type { ReactNode, MouseEvent as ReactMouseEvent } from 'react';
 import { GitHubCalendar } from 'react-github-calendar';
-import { ArrowUpRight, ArrowRight, Copy, Check, Star, Send, MessageCircle } from 'lucide-react';
+import { ArrowUpRight, ArrowRight, Copy, Check, Star, MessageCircle, CornerDownLeft, FileText } from 'lucide-react';
+import NeuralField from './NeuralField';
+import {
+  type GitHubRepo, EMAIL, GITHUB_USER, NAV, TAGS, EXPERIENCE, STACK, EDUCATION, BENCHMARKS, FALLBACK_PROJECTS, pad, hash01,
+} from './data';
 
-interface GitHubRepo {
-  id: number | string;
-  title: string;
-  html_url: string;
-  language: string | null;
-  description: string;
-  stars?: number;
-}
-
-const EMAIL = 'abhi28031@gmail.com';
 const BASE = import.meta.env.BASE_URL;
 const YEAR = new Date().getFullYear();
+const REDUCED = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const NAV = [
-  { id: 'experience', label: 'Experience' },
-  { id: 'skills', label: 'Stack' },
-  { id: 'problem-solving', label: 'Problem Solving' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'education', label: 'Education' },
-];
+/* ─────────────────────────── Small pieces ─────────────────────────── */
 
-const EXPERIENCE = [
-  {
-    title: 'Data Pipeline Development',
-    body: 'Developed automated data cleaning pipelines using Python and R, reducing manual data preparation time by 30%.',
-  },
-  {
-    title: 'Feature Engineering',
-    body: 'Implementing advanced preprocessing techniques including categorical encoding, datetime extraction, and scaling/normalization to optimize data for machine learning models.',
-  },
-  {
-    title: 'ML System Architecture',
-    body: 'Designing end-to-end cloud-based AI architecture using AWS (S3, SageMaker) and Azure for scenarios like Patient Risk Prediction.',
-  },
-  {
-    title: 'Model Deployment',
-    body: 'Deployed Random Forest and CNN models via Flask, ensuring scalability and monitoring.',
-  },
-];
-
-const STACK = [
-  { domain: 'Deep Learning & LLMs', tools: ['PyTorch', 'Transformers', 'LLM', 'Hugging Face', 'Scikit-learn'] },
-  { domain: 'Multimodal & Document AI', tools: ['OpenCV', 'YOLO', 'LangChain', 'LlamaIndex'] },
-  { domain: 'Databases & Vector Stores', tools: ['PostgreSQL', 'pgvector', 'Redis', 'SQL'] },
-  { domain: 'Systems & Cloud Infra', tools: ['Python', 'C++', 'FastAPI', 'Docker', 'AWS (S3, SageMaker)', 'Linux', 'Git'] },
-];
-
-const EDUCATION = [
-  {
-    years: '2025 – 2026',
-    school: 'Indian Institute of Technology (IIT) Guwahati',
-    program: 'Data Science & Artificial Intelligence',
-    type: 'Data Science Minor',
-    focus: 'Advanced Machine Learning, Deep Neural Networks, Linear Algebra, Convex Optimization, and Probability Theory.',
-  },
-  {
-    years: '2020 – 2024',
-    school: 'JSS Academy of Technical Education, Noida',
-    program: 'B.Tech in Computer Science & Engineering',
-    type: 'Undergraduate Degree',
-    focus: 'Data Structures & Algorithms, Distributed Systems, Operating Systems, Database Management and System Networks.',
-  },
-];
-
-const FALLBACK_PROJECTS: GitHubRepo[] = [
-  {
-    id: 'rag',
-    title: 'Multimodal Document RAG',
-    html_url: 'https://github.com/Abhi20O1',
-    language: 'Python',
-    stars: 8,
-    description: 'Hybrid Vision-Language pipeline extracting structured tabular covenants from high-resolution legal deeds.',
-  },
-  {
-    id: 'vllm',
-    title: 'FineTuned LLM Inference',
-    html_url: 'https://github.com/Abhi20O1',
-    language: 'Python',
-    stars: 12,
-    description: 'High-throughput token serving with vLLM, Pydantic AST schema enforcement, and FlashAttention-2 benchmarks.',
-  },
-  {
-    id: 'retriever',
-    title: 'Dense Sparse Retriever',
-    html_url: 'https://github.com/Abhi20O1',
-    language: 'C++',
-    stars: 6,
-    description: 'ColBERT multi-vector scoring integrated with BM25 inverted index for legal and financial cross-search.',
-  },
-  {
-    id: 'vision',
-    title: 'Autonomous Vision Agent',
-    html_url: 'https://github.com/Abhi20O1',
-    language: 'Python',
-    stars: 5,
-    description: 'Computer vision framework tracking document bounding boxes, optical flow, and edge segmentation in real time.',
-  },
-];
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/* ─────────────────────────── Building blocks ─────────────────────────── */
-
-function SectionHead({ index, cmd, title, aside }: { index: number; cmd: string; title: ReactNode; aside?: ReactNode }) {
+function SectionHead({ index, cmd, title, sub, aside }: { index: number; cmd: string; title: ReactNode; sub?: string; aside?: ReactNode }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-[1.5px] border-ink pb-5 mb-10 sm:mb-12">
+    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 mb-10 sm:mb-14">
       <div>
-        <div className="font-mono text-xs text-ink-3 mb-3">
-          In [{index}]: <span className="text-signal-ink">{cmd}</span>
+        <div className="font-mono text-xs text-fg-3 mb-4 flex items-center gap-2">
+          <span className="text-acid">[{pad(index)}]</span>
+          <span>{cmd}</span>
         </div>
-        <h2 className="font-serif text-5xl sm:text-6xl lg:text-7xl leading-[0.95] tracking-tight">{title}</h2>
+        <h2 className="text-4xl sm:text-6xl font-semibold tracking-[-0.035em] leading-[0.95]">{title}</h2>
+        {sub && <p className="mt-4 text-fg-2 max-w-xl">{sub}</p>}
       </div>
-      {aside ?? <span className="hidden sm:block font-mono text-xs text-ink-3">§{pad(index)}</span>}
+      {aside}
     </div>
+  );
+}
+
+function Serif({ children, acid = false }: { children: ReactNode; acid?: boolean }) {
+  return <span className={`font-serif italic font-normal tracking-[-0.01em] ${acid ? 'text-acid' : ''}`}>{children}</span>;
+}
+
+/** Text that streams in token-by-token like LLM output. */
+function StreamText({ text, delay = 600 }: { text: string; delay?: number }) {
+  const tokens = text.split(/(\s+)/);
+  const [n, setN] = useState(REDUCED ? tokens.length : 0);
+  useEffect(() => {
+    if (REDUCED) return;
+    let i = 0;
+    let iv: ReturnType<typeof setInterval>;
+    const start = setTimeout(() => {
+      iv = setInterval(() => {
+        i += 1;
+        setN(i);
+        if (i >= tokens.length) clearInterval(iv);
+      }, 28);
+    }, delay);
+    return () => { clearTimeout(start); clearInterval(iv); };
+  }, [tokens.length, delay]);
+  const done = n >= tokens.length;
+  return (
+    <span>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden>
+        {tokens.slice(0, n).join('')}
+        <span className={`inline-block w-2 h-[1.05em] align-[-0.15em] ml-0.5 bg-acid ${done ? 'caret' : ''}`} />
+      </span>
+    </span>
   );
 }
 
 function Portrait() {
   const ref = useRef<HTMLDivElement>(null);
   const readoutRef = useRef<HTMLSpanElement>(null);
+  const idle = 'yolo · 2 objects · 14ms';
 
   const onMove = (e: ReactMouseEvent<HTMLDivElement>) => {
     const el = ref.current;
@@ -132,44 +75,242 @@ function Portrait() {
     const y = (e.clientY - r.top) / r.height;
     el.style.setProperty('--cx', `${x * 100}%`);
     el.style.setProperty('--cy', `${y * 100}%`);
-    if (readoutRef.current) readoutRef.current.textContent = `x ${x.toFixed(3)}  y ${y.toFixed(3)}`;
-  };
-
-  const onLeave = () => {
-    if (readoutRef.current) readoutRef.current.textContent = 'inference · 1 object';
+    if (readoutRef.current) readoutRef.current.textContent = `x=${x.toFixed(3)} y=${y.toFixed(3)}`;
   };
 
   return (
-    <figure className="w-full max-w-md lg:ml-auto">
-      <div className="relative">
-        {/* registration marks */}
-        <span className="absolute -top-3 -left-3 w-3 h-3 border-t-[1.5px] border-l-[1.5px] border-ink" aria-hidden />
-        <span className="absolute -top-3 -right-3 w-3 h-3 border-t-[1.5px] border-r-[1.5px] border-ink" aria-hidden />
-        <span className="absolute -bottom-3 -left-3 w-3 h-3 border-b-[1.5px] border-l-[1.5px] border-ink" aria-hidden />
-        <span className="absolute -bottom-3 -right-3 w-3 h-3 border-b-[1.5px] border-r-[1.5px] border-ink" aria-hidden />
-
-        <div ref={ref} className="portrait" onMouseMove={onMove} onMouseLeave={onLeave}>
+    <figure className="w-full max-w-[420px]">
+      <div className="panel ticks p-2">
+        <div className="flex items-center justify-between font-mono text-[10.5px] text-fg-3 px-1 pb-2">
+          <span>input.jpg · 1000×1000</span>
+          <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-acid" /> live</span>
+        </div>
+        <div
+          ref={ref}
+          className="portrait"
+          onMouseMove={onMove}
+          onMouseLeave={() => { if (readoutRef.current) readoutRef.current.textContent = idle; }}
+        >
           <img src={`${BASE}robo.webp`} alt="Portrait of Abhishek Singh" width={1000} height={1000} />
           <div className="scanline" aria-hidden />
           <div className="crosshair-x" aria-hidden />
           <div className="crosshair-y" aria-hidden />
           <div className="bbox" aria-hidden>
-            <span className="bbox-label">person: abhishek · 0.98</span>
-            <span className="bbox-corner tl" />
-            <span className="bbox-corner tr" />
-            <span className="bbox-corner bl" />
-            <span className="bbox-corner br" />
+            <span className="bbox-label">ml_engineer 0.98</span>
+            <span className="bbox-corner tl" /><span className="bbox-corner tr" />
+            <span className="bbox-corner bl" /><span className="bbox-corner br" />
           </div>
-          <span ref={readoutRef} className="readout" aria-hidden>
-            inference · 1 object
-          </span>
+          <div className="bbox-2" aria-hidden><span>glasses 0.91</span></div>
+          <span ref={readoutRef} className="readout" aria-hidden>{idle}</span>
         </div>
       </div>
-      <figcaption className="mt-5 flex justify-between gap-4 font-mono text-[11px] text-ink-3">
-        <span>FIG. 01 — Abhishek Singh</span>
-        <span>Data Science Trainee, Arcap REIT</span>
-      </figcaption>
     </figure>
+  );
+}
+
+/** Decorative training curve that draws itself when the section enters view. */
+function LossCurve() {
+  const W = 400, H = 180, N = 70;
+  const train: [number, number][] = [];
+  const val: [number, number][] = [];
+  for (let i = 0; i <= N; i++) {
+    const x = i / N;
+    const base = 0.78 * Math.exp(-x * 4.2) + 0.1;
+    train.push([x, base + (hash01('t' + i) - 0.5) * 0.05 * (1 - x * 0.6)]);
+    val.push([x, base + 0.035 + x * 0.02 + (hash01('v' + i) - 0.5) * 0.035]);
+  }
+  const toPath = (pts: [number, number][]) =>
+    pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * W).toFixed(1)},${((1 - y) * H).toFixed(1)}`).join(' ');
+  const marks = [0.14, 0.38, 0.64, 0.9];
+
+  return (
+    <div className="panel ticks p-5 sm:p-6">
+      <div className="flex items-center justify-between font-mono text-[11px] text-fg-3 mb-4">
+        <span>run: arcap-reit/trainee · Aug 2025 → Jan 2026</span>
+        <span className="hidden sm:flex items-center gap-4">
+          <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-acid" /> train</span>
+          <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-hot" /> val</span>
+        </span>
+      </div>
+      <svg viewBox={`-8 -8 ${W + 16} ${H + 30}`} className="w-full h-auto" aria-hidden>
+        {[0.25, 0.5, 0.75].map((g) => (
+          <line key={g} x1={0} x2={W} y1={g * H} y2={g * H} stroke="rgba(236,235,230,0.06)" strokeDasharray="2 4" />
+        ))}
+        <line x1={0} x2={W} y1={H} y2={H} stroke="rgba(236,235,230,0.2)" />
+        <line x1={0} x2={0} y1={0} y2={H} stroke="rgba(236,235,230,0.2)" />
+        {marks.map((m, i) => (
+          <g key={m}>
+            <line x1={m * W} x2={m * W} y1={0} y2={H} stroke="rgba(212,255,58,0.18)" strokeDasharray="3 3" />
+            <text x={m * W + 4} y={12} fill="#d4ff3a" fontSize="10" fontFamily="Geist Mono, monospace">step {pad(i + 1)}</text>
+          </g>
+        ))}
+        <path d={toPath(val)} pathLength={1} className="loss-path val" fill="none" stroke="#ff6a3d" strokeWidth="1.5" strokeOpacity="0.8" />
+        <path d={toPath(train)} pathLength={1} className="loss-path" fill="none" stroke="#d4ff3a" strokeWidth="2" />
+        <text x={0} y={H + 18} fill="#7f817b" fontSize="10" fontFamily="Geist Mono, monospace">epoch 0</text>
+        <text x={W} y={H + 18} fill="#7f817b" fontSize="10" fontFamily="Geist Mono, monospace" textAnchor="end">deployed →</text>
+      </svg>
+    </div>
+  );
+}
+
+/** Tech stack drawn as a dense neural network: each domain is a layer, each tool a unit. */
+function ArchitectureGraph() {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef(new Map<string, HTMLElement>());
+  const [geo, setGeo] = useState<{ w: number; h: number; pts: Record<string, { l: number; r: number; y: number }> }>({ w: 0, h: 0, pts: {} });
+  const [focus, setFocus] = useState<string | null>(null);
+
+  const measure = useCallback(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const wr = wrap.getBoundingClientRect();
+    const pts: Record<string, { l: number; r: number; y: number }> = {};
+    nodeRefs.current.forEach((el, key) => {
+      const r = el.getBoundingClientRect();
+      pts[key] = { l: r.left - wr.left, r: r.right - wr.left, y: r.top - wr.top + r.height / 2 };
+    });
+    setGeo({ w: wr.width, h: wr.height, pts });
+  }, []);
+
+  useLayoutEffect(() => {
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (wrapRef.current) ro.observe(wrapRef.current);
+    document.fonts?.ready.then(measure);
+    return () => ro.disconnect();
+  }, [measure]);
+
+  const edges: { a: string; b: string; d: string }[] = [];
+  for (let li = 0; li < STACK.length - 1; li++) {
+    for (const ta of STACK[li].tools) {
+      for (const tb of STACK[li + 1].tools) {
+        const a = `${li}:${ta}`, b = `${li + 1}:${tb}`;
+        const pa = geo.pts[a], pb = geo.pts[b];
+        if (!pa || !pb) continue;
+        const mx = (pa.r + pb.l) / 2;
+        edges.push({ a, b, d: `M${pa.r},${pa.y} C${mx},${pa.y} ${mx},${pb.y} ${pb.l},${pb.y}` });
+      }
+    }
+  }
+
+  const isOn = (key: string) => {
+    if (!focus) return false;
+    if (key === focus) return true;
+    const fl = Number(focus.split(':')[0]);
+    const kl = Number(key.split(':')[0]);
+    return Math.abs(fl - kl) === 1;
+  };
+
+  return (
+    <div ref={wrapRef} className={`arch-graph relative ${focus ? 'has-focus' : ''}`}>
+      <svg className="absolute inset-0 pointer-events-none hidden lg:block" width={geo.w} height={geo.h} aria-hidden>
+        {edges.map((e) => (
+          <path key={`${e.a}-${e.b}`} d={e.d} className={`arch-edge ${focus && (e.a === focus || e.b === focus) ? 'on' : ''}`} />
+        ))}
+      </svg>
+      <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-20">
+        {STACK.map((layer, li) => (
+          <div key={layer.domain}>
+            <div className="font-mono text-[11px] text-fg-3">layer_{li} · {layer.short}</div>
+            <h3 className="mt-1 text-lg font-medium leading-tight lg:min-h-[2.8rem]">{layer.domain}</h3>
+            <div className="font-mono text-[11px] text-fg-3 mb-4">units={layer.tools.length}</div>
+            <div className="flex flex-wrap lg:flex-col gap-2 lg:gap-2.5">
+              {layer.tools.map((t) => {
+                const key = `${li}:${t}`;
+                return (
+                  <span
+                    key={t}
+                    ref={(el) => { if (el) nodeRefs.current.set(key, el); else nodeRefs.current.delete(key); }}
+                    className={`neuron lg:w-fit ${isOn(key) ? 'on' : ''}`}
+                    onMouseEnter={() => setFocus(key)}
+                    onMouseLeave={() => setFocus(null)}
+                  >
+                    {t}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const LANG_COLORS: Record<string, string> = {
+  Python: '#d4ff3a',
+  'Jupyter Notebook': '#ff6a3d',
+  TypeScript: '#7cc4ff',
+  JavaScript: '#7cc4ff',
+  'C++': '#c9a0ff',
+};
+const LANG_CENTERS: Record<string, [number, number]> = {
+  Python: [30, 22],
+  'Jupyter Notebook': [66, 44],
+  TypeScript: [28, 52],
+  JavaScript: [28, 52],
+  'C++': [74, 16],
+};
+const langColor = (l: string | null) => LANG_COLORS[l ?? ''] ?? '#a9aaa4';
+
+/** Projects placed in a 2-D "latent space", clustered by language. */
+function EmbeddingMap({ projects, active, setActive }: { projects: GitHubRepo[]; active: string | number | null; setActive: (id: string | number | null) => void }) {
+  const pts = projects.map((p) => {
+    const c = LANG_CENTERS[p.language ?? ''] ?? [50 + (hash01(p.language ?? 'x') - 0.5) * 40, 35];
+    return { p, x: c[0] + (hash01(p.title, 1) - 0.5) * 24, y: c[1] + (hash01(p.title, 2) - 0.5) * 22 };
+  });
+  // Relax overlapping points/labels (labels run ~28 units to the right of each point).
+  for (let it = 0; it < 80; it++) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i], b = pts[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        if (Math.abs(dx) < 30 && Math.abs(dy) < 7) {
+          const push = (7 - Math.abs(dy)) / 2 + 0.1;
+          const s = dy >= 0 ? 1 : -1;
+          a.y -= push * s; b.y += push * s;
+          a.x -= Math.sign(dx || 1) * 0.3; b.x += Math.sign(dx || 1) * 0.3;
+        }
+      }
+    }
+    for (const q of pts) { q.x = Math.min(64, Math.max(5, q.x)); q.y = Math.min(64, Math.max(6, q.y)); }
+  }
+  const langs = Array.from(new Set(projects.map((p) => p.language ?? 'Other')));
+  const noise = Array.from({ length: 70 }, (_, i) => [hash01('n' + i, 3) * 100, hash01('n' + i, 4) * 70]);
+
+  return (
+    <div className="panel ticks p-4 sm:p-5">
+      <div className="flex items-center justify-between font-mono text-[11px] text-fg-3 mb-3">
+        <span>umap(repos) · n={projects.length}</span>
+        <span>dim_1 × dim_2</span>
+      </div>
+      <svg viewBox="0 0 100 70" className="w-full h-auto" aria-hidden>
+        {noise.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={0.35} fill="rgba(236,235,230,0.18)" />)}
+        {[20, 40, 60, 80].map((x) => <line key={x} x1={x} x2={x} y1={0} y2={70} stroke="rgba(236,235,230,0.05)" strokeWidth={0.2} />)}
+        {[17.5, 35, 52.5].map((y) => <line key={y} x1={0} x2={100} y1={y} y2={y} stroke="rgba(236,235,230,0.05)" strokeWidth={0.2} />)}
+        {pts.map(({ p, x, y }) => {
+          const on = active === p.id;
+          const col = langColor(p.language);
+          return (
+            <g key={p.id} onMouseEnter={() => setActive(p.id)} onMouseLeave={() => setActive(null)} style={{ cursor: 'pointer' }}>
+              <circle cx={x} cy={y} r={6} fill="transparent" />
+              {on && <rect x={x - 4} y={y - 4} width={8} height={8} fill="none" stroke={col} strokeWidth={0.35} />}
+              <circle className="emb-point" cx={x} cy={y} r={on ? 1.8 : 1.2} fill={col} />
+              <text x={x + 2.6} y={y + 0.9} fontSize={2.5} fill={on ? '#ecebe6' : 'rgba(236,235,230,0.55)'} fontFamily="Geist Mono, monospace" style={{ textTransform: 'capitalize' }}>
+                {p.title.length > 20 ? p.title.slice(0, 19) + '…' : p.title}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-fg-3">
+        {langs.map((l) => (
+          <span key={l} className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full" style={{ background: langColor(l) }} />{l}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -178,6 +319,7 @@ function Portrait() {
 export default function App() {
   const [projects, setProjects] = useState<GitHubRepo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeProject, setActiveProject] = useState<string | number | null>(null);
   const [algoPlatform, setAlgoPlatform] = useState<'hackerrank' | 'leetcode'>('hackerrank');
   const [copiedEmail, setCopiedEmail] = useState(false);
   const calendarScrollRef = useRef<HTMLDivElement>(null);
@@ -196,19 +338,17 @@ export default function App() {
   useEffect(() => {
     const el = calendarScrollRef.current;
     if (!el) return;
-    const centerCalendar = () => {
-      if (el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-    };
-    centerCalendar();
-    const observer = new MutationObserver(centerCalendar);
-    observer.observe(el, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    const toLatest = () => { if (el.scrollWidth > el.clientWidth) el.scrollLeft = el.scrollWidth - el.clientWidth; };
+    toLatest();
+    const mo = new MutationObserver(toLatest);
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
   }, []);
 
   const validate = () => {
-    if (!contactName.trim()) return setFormError('Please enter your name.'), false;
-    if (!contactEmail.trim()) return setFormError('Please enter your email.'), false;
-    if (!contactMessage.trim()) return setFormError('Please enter a message.'), false;
+    if (!contactName.trim()) return setFormError('missing required field: name'), false;
+    if (!contactEmail.trim()) return setFormError('missing required field: email'), false;
+    if (!contactMessage.trim()) return setFormError('prompt is empty'), false;
     setFormError('');
     return true;
   };
@@ -227,61 +367,53 @@ export default function App() {
 
   const scrollToContact = (e?: ReactMouseEvent) => {
     e?.preventDefault();
-    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-    setTimeout(() => document.getElementById('name')?.focus({ preventScroll: true }), 600);
+    document.getElementById('contact')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' });
+    setTimeout(() => document.getElementById('name')?.focus({ preventScroll: true }), 700);
   };
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.08 }
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add('is-visible'); io.unobserve(e.target); }
+      }),
+      { threshold: 0.12 }
     );
-    const id = setTimeout(() => document.querySelectorAll('.reveal').forEach((el) => observer.observe(el)), 50);
-    return () => {
-      clearTimeout(id);
-      observer.disconnect();
-    };
+    const id = setTimeout(() => document.querySelectorAll('.reveal').forEach((el) => io.observe(el)), 50);
+    return () => { clearTimeout(id); io.disconnect(); };
   }, [projects]);
 
   useEffect(() => {
     async function fetchProjects() {
       try {
-        const res = await fetch('https://api.github.com/users/Abhi20O1/repos?sort=updated&per_page=8');
+        const res = await fetch(`https://api.github.com/users/${GITHUB_USER}/repos?sort=updated&per_page=12`);
         const data = await res.json();
         if (!Array.isArray(data)) throw new Error('GitHub API limit exceeded');
 
-        const filtered = data.filter((r: any) => r.name !== 'Abhi20O1' && r.name.toLowerCase() !== 'fastapi' && !r.fork);
-        const reposWithReadme = await Promise.all(
+        const skip = new Set([GITHUB_USER.toLowerCase(), 'fastapi', 'portfolio']);
+        const filtered = data.filter((r: any) => !skip.has(r.name.toLowerCase()) && !r.fork);
+        const repos = await Promise.all(
           filtered.slice(0, 6).map(async (repo: any) => {
             let readmeText = '';
             try {
-              let readmeRes = await fetch(`https://raw.githubusercontent.com/Abhi20O1/${repo.name}/main/README.md`);
-              if (!readmeRes.ok) readmeRes = await fetch(`https://raw.githubusercontent.com/Abhi20O1/${repo.name}/master/README.md`);
-              if (readmeRes.ok) {
-                const text = await readmeRes.text();
-                const firstPara = text.split('\n\n').find((p: string) => p.trim() && !p.startsWith('#') && !p.startsWith('[!') && !p.startsWith('<'));
-                if (firstPara) readmeText = firstPara.replace(/[#*`_[\]]/g, '').slice(0, 160).trim() + '…';
+              let r = await fetch(`https://raw.githubusercontent.com/${GITHUB_USER}/${repo.name}/main/README.md`);
+              if (!r.ok) r = await fetch(`https://raw.githubusercontent.com/${GITHUB_USER}/${repo.name}/master/README.md`);
+              if (r.ok) {
+                const text = await r.text();
+                const para = text.split('\n\n').find((p: string) => p.trim() && !/^(#|\[!|<|!\[)/.test(p.trim()));
+                if (para) readmeText = para.replace(/[#*`_[\]]/g, '').replace(/\(https?:[^)]*\)/g, '').slice(0, 170).trim() + '…';
               }
             } catch { /* ignore README fetch errors */ }
-
             return {
               id: repo.id,
               title: repo.name.replace(/[-_]/g, ' '),
               html_url: repo.html_url,
               language: repo.language,
               stars: repo.stargazers_count,
-              description: readmeText || repo.description || 'Production open source machine learning codebase.',
+              description: readmeText || repo.description || 'Open source machine learning codebase.',
             };
           })
         );
-        setProjects(reposWithReadme);
+        setProjects(repos.length ? repos : FALLBACK_PROJECTS);
       } catch {
         setProjects(FALLBACK_PROJECTS);
       } finally {
@@ -292,143 +424,167 @@ export default function App() {
   }, []);
 
   const tickerItems = STACK.flatMap((s) => s.tools);
+  const PIPELINE = ['raw data', 'cleaning', 'features', 'model', 'deploy'];
 
   return (
-    <div className="min-h-screen text-ink">
+    <div className="min-h-screen text-fg">
       <div className="grain" aria-hidden />
 
       {/* ─────────── NAV ─────────── */}
-      <header className="fixed top-0 inset-x-0 z-50 bg-paper/85 backdrop-blur-md border-b border-rule">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <a href="#about" className="flex items-center gap-3 group">
-            <img
-              src={`${BASE}Logo.webp`}
-              alt=""
-              className="w-8 h-8 object-cover"
-              width={32}
-              height={32}
-            />
-            <span className="font-serif text-2xl leading-none tracking-tight">
-              Abhishek <span className="italic text-signal-ink">Singh</span>
+      <header className="fixed top-0 inset-x-0 z-50 bg-bg/80 backdrop-blur-xl border-b border-line">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <a href="#top" className="flex items-center gap-3 min-w-0">
+            <img src={`${BASE}Logo.webp`} alt="" className="w-8 h-8 object-cover border border-line-2" width={32} height={32} />
+            <span className="font-mono text-[13px] truncate">
+              <span className="text-fg-3 hidden sm:inline">{GITHUB_USER} / </span><span className="font-medium">abhishek-singh</span>
             </span>
           </a>
 
-          <nav className="hidden lg:flex items-center gap-6 font-mono text-[11px] text-ink-2" aria-label="Sections">
-            {NAV.map((n, i) => (
-              <a key={n.id} href={`#${n.id}`} className="group hover:text-ink">
-                <span className="text-ink-3 group-hover:text-signal-ink">{pad(i + 1)}</span>{' '}
-                <span className="link-u">{n.label}</span>
+          <nav className="hidden lg:flex items-center gap-1 font-mono text-[12px] text-fg-2" aria-label="Sections">
+            {NAV.map((n) => (
+              <a key={n.id} href={`#${n.id}`} className="px-3 py-1.5 hover:text-fg hover:bg-bg-3 transition-colors">
+                {n.label}
               </a>
             ))}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleCopyEmail}
-              className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[11px] px-3 py-2 border border-rule hover:border-ink transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[12px] px-3 py-2 border border-line-2 hover:border-fg-2 transition-colors"
             >
-              {copiedEmail ? <Check size={12} className="text-signal-ink" /> : <Copy size={12} />}
+              {copiedEmail ? <Check size={13} className="text-acid" /> : <Copy size={13} />}
               {copiedEmail ? 'copied' : 'email'}
             </button>
             <a
               href="#contact"
               onClick={scrollToContact}
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] px-3.5 py-2 bg-ink text-paper hover:bg-signal transition-colors"
+              className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium px-3.5 py-2 bg-acid text-bg hover:bg-fg transition-colors"
             >
-              contact <ArrowRight size={12} />
+              hire me <ArrowRight size={13} />
             </a>
           </div>
         </div>
       </header>
 
-      <main>
+      <main id="top">
         {/* ─────────── HERO ─────────── */}
-        <section id="about" className="max-w-6xl mx-auto px-4 sm:px-6 pt-28 sm:pt-36 pb-16 sm:pb-24">
-          {/* meta strip */}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[11px] text-ink-3 border-y border-rule py-3 mb-12 sm:mb-16">
-            <span className="inline-flex items-center gap-2 text-ink">
-              <span className="relative flex w-2 h-2">
-                <span className="absolute inset-0 rounded-full bg-signal animate-ping opacity-60 motion-reduce:hidden" />
-                <span className="relative w-2 h-2 rounded-full bg-signal" />
-              </span>
-              status: available for full-time AI/ML roles
-            </span>
-            <span>loc: New Delhi, IN · 28.61°N 77.21°E</span>
-            <span className="hidden md:inline">model: AI Engineer & Data Scientist</span>
-          </div>
+        <section className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-28 sm:pt-36 pb-14">
+          <div className="hero-glow" aria-hidden />
+          <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+            <div className="lg:col-span-7 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                <span className="inline-flex items-center gap-2 border border-acid/40 bg-acid/10 text-acid px-2.5 py-1">
+                  <span className="relative flex w-1.5 h-1.5">
+                    <span className="absolute inset-0 rounded-full bg-acid animate-ping opacity-70 motion-reduce:hidden" />
+                    <span className="relative w-1.5 h-1.5 rounded-full bg-acid" />
+                  </span>
+                  open to full-time AI/ML roles
+                </span>
+                <span className="border border-line-2 text-fg-2 px-2.5 py-1">New Delhi, IN · remote / relocate</span>
+              </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-12 items-center">
-            <div className="lg:col-span-7">
-              <h1 className="font-serif text-[clamp(4rem,13vw,9.5rem)] leading-[0.85] tracking-[-0.02em]">
+              <h1 className="mt-8 text-[clamp(3.4rem,10vw,8.25rem)] font-semibold leading-[0.88] tracking-[-0.055em]">
                 Abhishek
                 <br />
-                <span className="italic text-signal">Singh</span>
-                <span className="caret text-signal font-sans font-light">_</span>
+                <Serif acid>Singh</Serif>
               </h1>
 
-              <p className="mt-8 text-lg sm:text-xl leading-relaxed text-ink-2 max-w-xl">
-                AI Engineer & Data Scientist. Specialized in{' '}
-                <em className="font-serif text-2xl not-italic text-ink">data cleaning & feature engineering</em>, scalable{' '}
-                <em className="font-serif text-2xl not-italic text-ink">system architecture design</em>, and high-performance
-                ML pipelines across healthcare and computer vision.
-              </p>
+              <div className="mt-8 panel max-w-2xl">
+                <div className="px-4 py-2.5 border-b border-line font-mono text-[12px] text-fg-3 flex items-center gap-2">
+                  <span className="text-acid">&gt;&gt;&gt;</span> model.generate(<span className="text-hot">"who are you?"</span>)
+                </div>
+                <p className="px-4 py-4 text-[17px] sm:text-lg leading-relaxed text-fg min-h-[9rem] sm:min-h-[6.5rem]">
+                  <StreamText text="AI Engineer & Data Scientist. I specialize in data cleaning & feature engineering, scalable system architecture design, and high-performance ML pipelines across healthcare and computer vision." />
+                </p>
+              </div>
 
-              <div className="mt-10 flex flex-wrap items-center gap-3">
+              <div className="mt-6 flex flex-wrap gap-1.5 font-mono text-[11px]">
+                {TAGS.map((t) => (
+                  <span key={t} className="px-2 py-1 bg-bg-3 border border-line text-fg-2"># {t}</span>
+                ))}
+              </div>
+
+              <div className="mt-9 flex flex-wrap items-center gap-3">
                 <a
                   href="#contact"
                   onClick={scrollToContact}
-                  className="inline-flex items-center gap-2 bg-ink text-paper px-5 py-3 text-sm font-medium hover:bg-signal transition-colors"
+                  className="group inline-flex items-center gap-2 bg-acid text-bg px-5 py-3 text-sm font-semibold hover:bg-fg transition-colors"
                 >
-                  Get in touch <ArrowRight size={15} />
+                  Run inference <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
                 </a>
                 <a
                   href={`${BASE}resume.pdf`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 border-[1.5px] border-ink px-5 py-[10px] text-sm font-medium hover:bg-ink hover:text-paper transition-colors"
+                  className="inline-flex items-center gap-2 border border-line-2 px-5 py-3 text-sm font-medium hover:border-fg hover:bg-bg-3 transition-colors"
                 >
-                  Resume.pdf
+                  <FileText size={15} /> resume.pdf
                 </a>
-                <div className="flex items-center gap-5 ml-2 font-mono text-xs">
-                  <a href="https://www.linkedin.com/in/abhishek-singh-sd" target="_blank" rel="noreferrer" className="link-u inline-flex items-center gap-1">
-                    LinkedIn <ArrowUpRight size={13} />
+                <div className="flex items-center gap-5 ml-1 font-mono text-[12px] text-fg-2">
+                  <a href="https://www.linkedin.com/in/abhishek-singh-sd" target="_blank" rel="noreferrer" className="link-u hover:text-fg inline-flex items-center gap-1">
+                    linkedin <ArrowUpRight size={13} />
                   </a>
-                  <a href="https://github.com/Abhi20O1" target="_blank" rel="noreferrer" className="link-u inline-flex items-center gap-1">
-                    GitHub <ArrowUpRight size={13} />
+                  <a href={`https://github.com/${GITHUB_USER}`} target="_blank" rel="noreferrer" className="link-u hover:text-fg inline-flex items-center gap-1">
+                    github <ArrowUpRight size={13} />
                   </a>
                 </div>
               </div>
-
-              <dl className="mt-14 grid grid-cols-1 sm:grid-cols-3 border-t-[1.5px] border-ink">
-                {[
-                  ['current', 'Data Science Trainee · Arcap REIT'],
-                  ['studying', 'IIT Guwahati — Data Science'],
-                  ['ranked', 'HackerRank 3★ SQL Gold'],
-                ].map(([k, v], i) => (
-                  <div key={k} className={`pt-4 pb-2 sm:pr-4 ${i > 0 ? 'sm:pl-4 sm:border-l border-rule' : ''}`}>
-                    <dt className="font-mono text-[11px] text-ink-3">{k}</dt>
-                    <dd className="mt-1 text-sm font-medium">{v}</dd>
-                  </div>
-                ))}
-              </dl>
             </div>
 
-            <div className="lg:col-span-5 flex justify-center lg:justify-end px-3">
+            <div className="lg:col-span-5 flex justify-center lg:justify-end">
               <Portrait />
+            </div>
+          </div>
+
+          {/* model card metadata */}
+          <dl className="relative mt-16 grid grid-cols-2 lg:grid-cols-4 border-t border-l border-line">
+            {[
+              ['current_role', 'Data Science Trainee', 'Arcap REIT'],
+              ['fine_tuned_on', 'IIT Guwahati', 'Data Science & AI'],
+              ['base_model', 'B.Tech CSE', 'JSS Academy, Noida'],
+              ['eval', 'SQL 3★ Gold', 'HackerRank · 24/24'],
+            ].map(([k, v, s]) => (
+              <div key={k} className="border-r border-b border-line px-4 py-4 sm:px-5 sm:py-5 bg-bg/60">
+                <dt className="font-mono text-[11px] text-fg-3">{k}</dt>
+                <dd className="mt-1.5 text-[15px] sm:text-base font-medium">{v}</dd>
+                <dd className="text-[13px] text-fg-2">{s}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {/* ─────────── FORWARD PASS ─────────── */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6" aria-label="Data to deployment pipeline">
+          <div className="panel ticks relative">
+            <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-line font-mono text-[11px] text-fg-3">
+              <span><span className="text-acid">pipeline</span>.forward(x)</span>
+              <span className="hidden sm:inline">move your cursor over the network</span>
+            </div>
+            <div className="relative h-[220px] sm:h-[260px]">
+              <NeuralField className="absolute inset-0 w-full h-full" />
+              {PIPELINE.map((label, i) => (
+                <span
+                  key={label}
+                  className="absolute bottom-3 -translate-x-1/2 font-mono text-[10px] sm:text-[11px] text-fg-3 whitespace-nowrap"
+                  style={{ left: `${8 + (84 * i) / (PIPELINE.length - 1)}%` }}
+                >
+                  {label}
+                </span>
+              ))}
             </div>
           </div>
         </section>
 
         {/* ─────────── TICKER ─────────── */}
-        <div className="border-y-[1.5px] border-ink bg-ink text-paper py-3 marquee" aria-hidden>
-          <div className="marquee-track font-mono text-xs">
+        <div className="mt-20 border-y border-line py-4 marquee" aria-hidden>
+          <div className="marquee-track font-mono text-[13px] text-fg-2">
             {[0, 1].map((dup) => (
               <div key={dup} className="flex shrink-0">
                 {tickerItems.map((t) => (
-                  <span key={`${dup}-${t}`} className="px-5 whitespace-nowrap">
-                    <span className="text-signal mr-5">✕</span>
-                    {t}
+                  <span key={`${dup}-${t}`} className="px-6 whitespace-nowrap">
+                    <span className="text-acid mr-6">◆</span>{t}
                   </span>
                 ))}
               </div>
@@ -436,27 +592,33 @@ export default function App() {
           </div>
         </div>
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-24 sm:py-32 flex flex-col gap-28 sm:gap-36">
-          {/* ─────────── EXPERIENCE ─────────── */}
-          <section id="experience" className="reveal scroll-mt-24">
-            <SectionHead index={1} cmd="experience.log()" title={<>Work <span className="italic">experience</span></>} />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-24 sm:py-36 flex flex-col gap-32 sm:gap-44">
+          {/* ─────────── TRAINING RUN (experience) ─────────── */}
+          <section id="training" className="reveal scroll-mt-24">
+            <SectionHead index={1} cmd="trainer.fit(experience)" title={<>Training <Serif>run</Serif></>} />
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-              <div className="lg:col-span-4">
-                <div className="lg:sticky lg:top-28">
-                  <div className="font-mono text-xs text-ink-3">Aug 2025 → Jan 2026</div>
-                  <h3 className="font-serif text-4xl mt-3 leading-tight">Arcap REIT AI Solution</h3>
-                  <div className="mt-2 inline-block font-mono text-xs bg-signal text-white px-2 py-1">Data Scientist trainee</div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
+              <div className="lg:col-span-5">
+                <div className="lg:sticky lg:top-28 flex flex-col gap-6">
+                  <div>
+                    <div className="font-mono text-xs text-fg-3">Aug 2025 → Jan 2026</div>
+                    <h3 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight">Arcap REIT AI Solution</h3>
+                    <div className="mt-3 inline-flex font-mono text-xs bg-acid text-bg px-2 py-1 font-medium">Data Scientist trainee</div>
+                  </div>
+                  <LossCurve />
                 </div>
               </div>
 
-              <ol className="lg:col-span-8 border-t border-rule">
+              <ol className="lg:col-span-7 border-t border-line">
                 {EXPERIENCE.map((item, i) => (
-                  <li key={item.title} className="grid grid-cols-[3rem_1fr] sm:grid-cols-[4rem_1fr] gap-2 py-6 border-b border-rule">
-                    <span className="font-mono text-xs text-signal-ink pt-1">step {pad(i + 1)}</span>
+                  <li key={item.title} className="group grid grid-cols-[4.5rem_1fr] sm:grid-cols-[6rem_1fr] gap-3 py-8 border-b border-line">
+                    <div className="font-mono text-xs pt-1.5">
+                      <div className="text-acid">step {pad(i + 1)}</div>
+                      <div className="text-fg-3 mt-1">{(i + 1) * 25}%</div>
+                    </div>
                     <div>
-                      <h4 className="text-lg font-semibold tracking-tight">{item.title}</h4>
-                      <p className="mt-1.5 text-ink-2 leading-relaxed">{item.body}</p>
+                      <h4 className="text-xl sm:text-2xl font-medium tracking-tight group-hover:text-acid transition-colors">{item.title}</h4>
+                      <p className="mt-2 text-fg-2 leading-relaxed">{item.body}</p>
                     </div>
                   </li>
                 ))}
@@ -464,54 +626,31 @@ export default function App() {
             </div>
           </section>
 
-          {/* ─────────── STACK ─────────── */}
-          <section id="skills" className="reveal scroll-mt-24">
-            <SectionHead index={2} cmd="stack.head()" title={<>Technical <span className="italic">stack</span></>} />
-
-            <div className="overflow-x-auto bg-paper/70">
-              <table className="df min-w-[560px]">
-                <thead>
-                  <tr>
-                    <th />
-                    <th>domain</th>
-                    <th>tools</th>
-                    <th className="text-right">n</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {STACK.map((row, i) => (
-                    <tr key={row.domain}>
-                      <td className="idx">{i}</td>
-                      <td className="font-serif text-2xl leading-tight whitespace-nowrap pr-8">{row.domain}</td>
-                      <td>
-                        <div className="flex flex-wrap gap-x-1 gap-y-1.5 font-mono text-[13px] text-ink-2">
-                          {row.tools.map((t, j) => (
-                            <span key={t}>
-                              {t}
-                              {j < row.tools.length - 1 && <span className="text-ink-3">,</span>}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="text-right font-mono text-xs text-ink-3">{row.tools.length}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="font-mono text-[11px] text-ink-3 mt-3">
-                [{STACK.length} rows × 3 columns]
+          {/* ─────────── ARCHITECTURE (stack) ─────────── */}
+          <section id="architecture" className="reveal scroll-mt-24">
+            <SectionHead
+              index={2}
+              cmd="print(model.architecture)"
+              title={<>Model <Serif>architecture</Serif></>}
+              sub="My toolkit, wired as a dense network. Hover a unit to trace its connections."
+            />
+            <div className="panel ticks p-5 sm:p-8 lg:p-10">
+              <ArchitectureGraph />
+              <div className="mt-10 pt-5 border-t border-line font-mono text-[11px] text-fg-3 flex flex-wrap justify-between gap-2">
+                <span>layers={STACK.length} · units={STACK.reduce((s, l) => s + l.tools.length, 0)} · activation=curiosity</span>
+                <span>output → production ML systems</span>
               </div>
             </div>
           </section>
 
-          {/* ─────────── PROBLEM SOLVING ─────────── */}
-          <section id="problem-solving" className="reveal scroll-mt-24">
+          {/* ─────────── EVALUATION ─────────── */}
+          <section id="evaluation" className="reveal scroll-mt-24">
             <SectionHead
               index={3}
-              cmd="benchmarks.eval()"
-              title={<>Problem <span className="italic">solving</span></>}
+              cmd="evaluate(benchmarks)"
+              title={<>Eval <Serif>results</Serif></>}
               aside={
-                <div role="tablist" aria-label="Platform" className="flex font-mono text-xs border-[1.5px] border-ink self-start sm:self-auto">
+                <div role="tablist" aria-label="Platform" className="flex font-mono text-xs border border-line-2 self-start sm:self-auto p-1 gap-1">
                   {(['hackerrank', 'leetcode'] as const).map((p) => (
                     <button
                       key={p}
@@ -519,7 +658,7 @@ export default function App() {
                       aria-selected={algoPlatform === p}
                       type="button"
                       onClick={() => setAlgoPlatform(p)}
-                      className={`px-3.5 py-2 transition-colors ${algoPlatform === p ? 'bg-ink text-paper' : 'hover:bg-paper-2'}`}
+                      className={`px-3.5 py-1.5 transition-colors ${algoPlatform === p ? 'bg-fg text-bg' : 'text-fg-2 hover:text-fg'}`}
                     >
                       {p === 'hackerrank' ? 'HackerRank' : 'LeetCode'}
                     </button>
@@ -529,54 +668,53 @@ export default function App() {
             />
 
             {algoPlatform === 'hackerrank' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 border-[1.5px] border-ink bg-paper">
-                {[
-                  {
-                    domain: 'Relational SQL Domain',
-                    stars: 3,
-                    title: 'SQL 3-Star Gold Badge',
-                    body: 'Solved 24 multi-table challenges covering window functions (ROW_NUMBER, DENSE_RANK, LEAD/LAG), recursive CTEs, and aggregated joins on massive schemas.',
-                    metric: '24 / 24 challenges solved',
-                  },
-                  {
-                    domain: 'Systems Language Domain',
-                    stars: 1,
-                    title: 'C++ 1-Star Badge',
-                    body: 'Systems programming: pointer arithmetic, manual memory allocation, low-level data structures, and computational algorithmic complexity.',
-                    metric: 'Language proficiency verified',
-                  },
-                ].map((b, i) => (
-                  <article key={b.title} className={`p-6 sm:p-8 flex flex-col gap-6 ${i === 1 ? 'border-t-[1.5px] md:border-t-0 md:border-l-[1.5px] border-ink' : ''}`}>
-                    <div className="flex items-center justify-between font-mono text-[11px] text-ink-3">
-                      <span>{b.domain}</span>
-                      <span className="flex gap-0.5" aria-label={`${b.stars} of 3 stars`}>
-                        {[0, 1, 2].map((s) => (
-                          <Star key={s} size={14} className={s < b.stars ? 'text-signal fill-signal' : 'text-ink/20'} />
-                        ))}
-                      </span>
-                    </div>
-                    <div>
-                      <h3 className="font-serif text-4xl leading-tight">{b.title}</h3>
-                      <p className="mt-3 text-ink-2 leading-relaxed">{b.body}</p>
-                    </div>
-                    <div className="mt-auto pt-4 border-t border-rule flex items-center justify-between gap-4 font-mono text-xs">
-                      <span>{b.metric}</span>
-                      <a
-                        href="https://www.hackerrank.com/profile/abhi28031"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="link-u inline-flex items-center gap-1 text-signal-ink"
-                      >
-                        verify <ArrowUpRight size={13} />
-                      </a>
-                    </div>
-                  </article>
-                ))}
+              <div className="panel ticks overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left">
+                  <thead>
+                    <tr className="font-mono text-[11px] text-fg-3 border-b border-line">
+                      <th className="font-normal px-5 py-3">task</th>
+                      <th className="font-normal px-5 py-3">benchmark</th>
+                      <th className="font-normal px-5 py-3 w-[30%]">score</th>
+                      <th className="font-normal px-5 py-3 text-right">source</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {BENCHMARKS.map((b) => (
+                      <tr key={b.title} className="border-b border-line last:border-0 align-top hover:bg-bg-3/60 transition-colors">
+                        <td className="px-5 py-6">
+                          <div className="text-3xl font-semibold tracking-tight">{b.task}</div>
+                          <div className="font-mono text-[11px] text-fg-3 mt-1 whitespace-nowrap">{b.domain}</div>
+                        </td>
+                        <td className="px-5 py-6 max-w-md">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">{b.title}</span>
+                            <span className="flex" aria-label={`${b.stars} of 3 stars`}>
+                              {[0, 1, 2].map((s) => <Star key={s} size={12} className={s < b.stars ? 'text-acid fill-acid' : 'text-fg-3/40'} />)}
+                            </span>
+                          </div>
+                          <p className="mt-2 text-sm text-fg-2 leading-relaxed">{b.body}</p>
+                        </td>
+                        <td className="px-5 py-6">
+                          <div className="font-mono text-2xl text-acid">{b.score}</div>
+                          <div className="mt-3 h-1.5 bg-bg-3 overflow-hidden">
+                            <div className="bar-fill h-full bg-acid" style={{ ['--p' as string]: b.pct / 100 }} />
+                          </div>
+                          <div className="font-mono text-[11px] text-fg-3 mt-2">{b.scoreLabel}</div>
+                        </td>
+                        <td className="px-5 py-6 text-right">
+                          <a href="https://www.hackerrank.com/profile/abhi28031" target="_blank" rel="noreferrer" className="link-u font-mono text-xs text-fg-2 hover:text-acid inline-flex items-center gap-1">
+                            verify <ArrowUpRight size={13} />
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             ) : (
-              <a href="https://leetcode.com/u/abhi28031/" target="_blank" rel="noreferrer" className="block max-w-xl mx-auto border-[1.5px] border-ink hover:border-signal transition-colors">
+              <a href="https://leetcode.com/u/abhi28031/" target="_blank" rel="noreferrer" className="block max-w-2xl mx-auto panel ticks p-2 hover:border-acid/50 transition-colors">
                 <img
-                  src="https://leetcard.jacoblin.cool/abhi28031?theme=light&font=Geist&ext=activity"
+                  src="https://leetcard.jacoblin.cool/abhi28031?theme=dark&font=Geist&ext=activity&border=0&radius=0"
                   alt="LeetCode stats for @abhi28031"
                   className="w-full block"
                   width={600}
@@ -590,88 +728,109 @@ export default function App() {
           <section id="projects" className="reveal scroll-mt-24">
             <SectionHead
               index={4}
-              cmd="github.repos(sort='updated')"
-              title={<>Selected <span className="italic">projects</span></>}
+              cmd={`github.repos("${GITHUB_USER}")`}
+              title={<>Latent <Serif>space</Serif></>}
+              sub="Recent repositories, embedded and clustered by language."
               aside={
-                <a href="https://github.com/Abhi20O1" target="_blank" rel="noreferrer" className="link-u font-mono text-xs inline-flex items-center gap-1 self-start sm:self-auto">
-                  @Abhi20O1 <ArrowUpRight size={13} />
+                <a href={`https://github.com/${GITHUB_USER}`} target="_blank" rel="noreferrer" className="link-u font-mono text-xs text-fg-2 hover:text-fg inline-flex items-center gap-1 self-start sm:self-auto">
+                  all repositories <ArrowUpRight size={13} />
                 </a>
               }
             />
 
             {loading ? (
-              <div className="font-mono text-sm text-ink-3 py-12">
-                fetching repositories<span className="caret">…</span>
+              <div className="font-mono text-sm text-fg-3 py-12">
+                <span className="text-acid">●</span> fetching repositories<span className="caret">…</span>
               </div>
             ) : (
-              <ul>
-                {projects.map((proj, i) => (
-                  <li key={proj.id} className="border-b border-rule">
-                    <a
-                      href={proj.html_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="proj-row grid grid-cols-[2.5rem_1fr_auto] sm:grid-cols-[4rem_minmax(0,1.1fr)_minmax(0,1.4fr)_7rem_2rem] gap-x-4 gap-y-2 items-baseline py-7 focus:outline-none"
-                    >
-                      <span className="font-mono text-xs text-ink-3">{pad(i + 1)}</span>
-                      <h3 className="font-serif text-3xl sm:text-4xl leading-[1.05] capitalize">{proj.title}</h3>
-                      <ArrowUpRight size={22} className="proj-arrow sm:hidden justify-self-end" />
-                      <p className="col-start-2 col-span-2 sm:col-span-1 sm:col-start-3 text-sm text-ink-2 leading-relaxed line-clamp-3">
-                        {proj.description}
-                      </p>
-                      <span className="col-start-2 sm:col-start-4 font-mono text-[11px] text-ink-3 flex items-center gap-3">
-                        <span>{proj.language || 'Python'}</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Star size={11} /> {proj.stars ?? 0}
-                        </span>
-                      </span>
-                      <ArrowUpRight size={22} className="proj-arrow hidden sm:block justify-self-end" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
+                <div className="lg:col-span-5">
+                  <div className="lg:sticky lg:top-28">
+                    <EmbeddingMap projects={projects} active={activeProject} setActive={setActiveProject} />
+                  </div>
+                </div>
+                <ul className="lg:col-span-7 border-t border-line">
+                  {projects.map((proj, i) => {
+                    const on = activeProject === proj.id;
+                    return (
+                      <li key={proj.id} className="border-b border-line">
+                        <a
+                          href={proj.html_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onMouseEnter={() => setActiveProject(proj.id)}
+                          onMouseLeave={() => setActiveProject(null)}
+                          onFocus={() => setActiveProject(proj.id)}
+                          onBlur={() => setActiveProject(null)}
+                          className={`grid grid-cols-[2.5rem_1fr_auto] gap-x-3 py-6 px-3 -mx-3 transition-colors ${on ? 'bg-bg-3' : ''}`}
+                        >
+                          <span className="font-mono text-xs text-fg-3 pt-1.5">{pad(i + 1)}</span>
+                          <div className="min-w-0">
+                            <h3 className={`text-2xl sm:text-[28px] font-medium tracking-tight capitalize leading-tight transition-colors ${on ? 'text-acid' : ''}`}>
+                              {proj.title}
+                            </h3>
+                            <p className="mt-2 text-sm text-fg-2 leading-relaxed line-clamp-2">{proj.description}</p>
+                            <div className="mt-3 flex items-center gap-4 font-mono text-[11px] text-fg-3">
+                              <span className="flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full" style={{ background: langColor(proj.language) }} />
+                                {proj.language || 'Python'}
+                              </span>
+                              <span className="flex items-center gap-1"><Star size={11} /> {proj.stars ?? 0}</span>
+                            </div>
+                          </div>
+                          <ArrowUpRight size={22} className={`mt-1 transition-transform ${on ? 'text-acid translate-x-0.5 -translate-y-0.5' : 'text-fg-3'}`} />
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
 
             <div className="mt-16">
-              <div className="flex items-center justify-between font-mono text-[11px] text-ink-3 mb-4">
-                <span>FIG. 02 — commit activity · @Abhi20O1</span>
+              <div className="flex items-center justify-between font-mono text-[11px] text-fg-3 mb-3">
+                <span>commit activity · @{GITHUB_USER}</span>
                 <span className="hidden sm:inline">last 365 days</span>
               </div>
-              <div ref={calendarScrollRef} className="overflow-x-auto border-[1.5px] border-ink bg-paper p-5 sm:p-8">
+              <div ref={calendarScrollRef} className="panel ticks overflow-x-auto p-5 sm:p-8">
                 <div className="w-fit mx-auto">
                   <GitHubCalendar
-                    username="Abhi20O1"
-                    colorScheme="light"
+                    username={GITHUB_USER}
+                    colorScheme="dark"
                     labels={{ totalCount: '{{count}} contributions in the last year' }}
-                    theme={{ light: ['#e4ded0', '#f4b9a2', '#ee8a63', '#e5481c', '#9e2e0b'] }}
+                    theme={{ dark: ['#15181c', '#3a4a12', '#6b8a1c', '#a3cf2a', '#d4ff3a'] }}
                     fontSize={12}
                     blockSize={11}
                     blockMargin={3}
-                    blockRadius={0}
+                    blockRadius={1}
                   />
                 </div>
               </div>
             </div>
           </section>
 
-          {/* ─────────── EDUCATION ─────────── */}
-          <section id="education" className="reveal scroll-mt-24">
-            <SectionHead index={5} cmd="education.describe()" title={<span className="italic">Education</span>} />
+          {/* ─────────── TRAINING DATA (education) ─────────── */}
+          <section id="data" className="reveal scroll-mt-24">
+            <SectionHead index={5} cmd="load_dataset(education)" title={<>Training <Serif>data</Serif></>} />
 
-            <div className="flex flex-col">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {EDUCATION.map((e) => (
-                <article key={e.school} className="grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-8 py-8 border-b border-rule">
-                  <div className="md:col-span-3 font-mono text-xs text-ink-3 flex md:flex-col gap-3 md:gap-1">
-                    <span className="text-ink">{e.years}</span>
-                    <span>{e.type}</span>
+                <article key={e.id} className="panel ticks p-6 sm:p-8 flex flex-col gap-5 hover:border-line-2 transition-colors">
+                  <div className="flex items-center justify-between gap-3 font-mono text-[11px] text-fg-3">
+                    <span>dataset · {e.id}/{e.type.toLowerCase().replace(/\s+/g, '-')}</span>
+                    <span className="text-fg shrink-0">{e.years}</span>
                   </div>
-                  <div className="md:col-span-9">
-                    <h3 className="font-serif text-3xl sm:text-4xl leading-tight">{e.school}</h3>
-                    <div className="mt-1 text-signal-ink font-medium">{e.program}</div>
-                    <p className="mt-3 text-sm text-ink-2 leading-relaxed max-w-2xl">
-                      <span className="font-mono text-[11px] text-ink-3 mr-2">focus →</span>
-                      {e.focus}
-                    </p>
+                  <div>
+                    <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">{e.school}</h3>
+                    <div className="mt-2 text-acid font-medium">{e.program}</div>
+                  </div>
+                  <div className="mt-auto">
+                    <div className="font-mono text-[11px] text-fg-3 mb-2">features ({e.focus.length})</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {e.focus.map((f) => (
+                        <span key={f} className="font-mono text-[12px] px-2 py-1 bg-bg-3 border border-line text-fg-2">{f}</span>
+                      ))}
+                    </div>
                   </div>
                 </article>
               ))}
@@ -679,117 +838,107 @@ export default function App() {
           </section>
         </div>
 
-        {/* ─────────── CONTACT (dark) ─────────── */}
-        <section id="contact" className="bg-night text-paper scroll-mt-16">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-24 sm:py-32 reveal">
-            <div className="font-mono text-xs text-paper/50 mb-4">
-              In [6]: <span className="text-signal">contact.send()</span>
+        {/* ─────────── CONTACT ─────────── */}
+        <section id="contact" className="relative border-t border-line scroll-mt-16 overflow-hidden">
+          <div className="hero-glow contact-glow" aria-hidden />
+          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 py-24 sm:py-36 reveal">
+            <div className="text-center">
+              <div className="font-mono text-xs text-fg-3 mb-5"><span className="text-acid">[06]</span> pipeline(&quot;text-generation&quot;)</div>
+              <h2 className="text-[clamp(3rem,9vw,6.5rem)] font-semibold tracking-[-0.05em] leading-[0.9]">
+                Let's build <Serif acid>together.</Serif>
+              </h2>
+              <p className="mt-6 text-fg-2 text-lg leading-relaxed max-w-2xl mx-auto">
+                I'm actively open to full-time AI Engineering, Data Science, and Machine Learning systems roles. Whether you have an open role or a
+                challenging problem, let's connect.
+              </p>
             </div>
-            <h2 className="font-serif text-[clamp(3.25rem,10vw,8rem)] leading-[0.9] tracking-tight">
-              Let's build <span className="italic text-signal">together.</span>
-            </h2>
 
-            <div className="mt-16 grid grid-cols-1 lg:grid-cols-12 gap-14">
-              <div className="lg:col-span-5 flex flex-col gap-10">
-                <p className="text-paper/70 text-lg leading-relaxed">
-                  I'm actively open to full-time AI Engineering, Data Science, and Machine Learning systems roles. Whether you have an
-                  open role or a challenging problem, let's connect.
-                </p>
-                <dl className="font-mono text-sm flex flex-col gap-4">
-                  {[
-                    ['email', <button key="e" type="button" onClick={handleCopyEmail} className="link-u inline-flex items-center gap-2 text-left">{EMAIL} {copiedEmail ? <Check size={13} className="text-signal" /> : <Copy size={13} className="opacity-50" />}</button>],
-                    ['whatsapp', '+91 8126684451'],
-                    ['location', 'New Delhi, India — open to relocation & remote'],
-                  ].map(([k, v]) => (
-                    <div key={k as string} className="grid grid-cols-[6rem_1fr] gap-2 border-b border-paper/10 pb-4">
-                      <dt className="text-paper/40">{k}</dt>
-                      <dd>{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-
-              <form className="lg:col-span-7 flex flex-col gap-8" onSubmit={(e) => { e.preventDefault(); handleEmailSubmit(); }} noValidate>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
-                  <label className="block">
-                    <span className="font-mono text-[11px] text-paper/50">name</span>
-                    <input
-                      id="name"
-                      type="text"
-                      autoComplete="name"
-                      value={contactName}
-                      onChange={(e) => { setContactName(e.target.value); if (formError) setFormError(''); }}
-                      placeholder="Alex Rivera"
-                      className="field"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="font-mono text-[11px] text-paper/50">email</span>
-                    <input
-                      id="email"
-                      type="email"
-                      autoComplete="email"
-                      value={contactEmail}
-                      onChange={(e) => { setContactEmail(e.target.value); if (formError) setFormError(''); }}
-                      placeholder="alex@company.com"
-                      className="field"
-                    />
-                  </label>
-                </div>
-                <label className="block">
-                  <span className="font-mono text-[11px] text-paper/50">message</span>
-                  <textarea
-                    id="message"
-                    rows={4}
-                    value={contactMessage}
-                    onChange={(e) => { setContactMessage(e.target.value); if (formError) setFormError(''); }}
-                    placeholder="Tell me about the role, project, or machine learning problem…"
-                    className="field resize-none"
+            <form
+              className="prompt-box mt-12 panel transition-[border-color,box-shadow]"
+              onSubmit={(e) => { e.preventDefault(); handleEmailSubmit(); }}
+              noValidate
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 border-b border-line">
+                <label className="flex items-center gap-3 px-4 py-3 sm:border-r border-b sm:border-b-0 border-line">
+                  <span className="font-mono text-[11px] text-fg-3 shrink-0">name=</span>
+                  <input
+                    id="name" type="text" autoComplete="name" value={contactName}
+                    onChange={(e) => { setContactName(e.target.value); if (formError) setFormError(''); }}
+                    placeholder="Alex Rivera" className="prompt-field"
                   />
                 </label>
+                <label className="flex items-center gap-3 px-4 py-3">
+                  <span className="font-mono text-[11px] text-fg-3 shrink-0">email=</span>
+                  <input
+                    id="email" type="email" autoComplete="email" value={contactEmail}
+                    onChange={(e) => { setContactEmail(e.target.value); if (formError) setFormError(''); }}
+                    placeholder="alex@company.com" className="prompt-field"
+                  />
+                </label>
+              </div>
+              <label className="flex gap-3 px-4 pt-4">
+                <span className="font-mono text-acid pt-0.5" aria-hidden>&gt;</span>
+                <span className="sr-only">Message</span>
+                <textarea
+                  id="message" rows={4} value={contactMessage}
+                  onChange={(e) => { setContactMessage(e.target.value); if (formError) setFormError(''); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleEmailSubmit(); }}
+                  placeholder="Tell me about the role, project, or machine learning problem…"
+                  className="prompt-field resize-none leading-relaxed"
+                />
+              </label>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 border-t border-line">
+                <p role="alert" className="font-mono text-[11px] sm:mr-auto min-h-4">
+                  {formError ? <span className="text-hot">error: {formError}</span> : <span className="text-fg-3">ctrl + ↵ to send</span>}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleWhatsAppSubmit}
+                  className="inline-flex items-center justify-center gap-2 border border-line-2 hover:border-fg px-4 py-2.5 text-sm font-medium transition-colors"
+                >
+                  <MessageCircle size={15} /> WhatsApp
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-2 bg-acid text-bg hover:bg-fg px-5 py-2.5 text-sm font-semibold transition-colors"
+                >
+                  Send email <CornerDownLeft size={15} />
+                </button>
+              </div>
+            </form>
 
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                  <p role="alert" className="font-mono text-xs text-signal min-h-4 sm:mr-auto">
-                    {formError && `error: ${formError}`}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleWhatsAppSubmit}
-                    className="inline-flex items-center justify-center gap-2 border border-paper/30 hover:border-paper px-5 py-3 text-sm font-medium transition-colors"
-                  >
-                    <MessageCircle size={15} /> WhatsApp
-                  </button>
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center gap-2 bg-signal hover:bg-paper hover:text-ink text-white px-6 py-3 text-sm font-medium transition-colors"
-                  >
-                    <Send size={15} /> Send email
-                  </button>
+            <dl className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-px bg-line border border-line font-mono text-[12px]">
+              {[
+                ['email', <button key="e" type="button" onClick={handleCopyEmail} className="inline-flex items-center gap-2 hover:text-acid transition-colors">{EMAIL} {copiedEmail ? <Check size={12} className="text-acid" /> : <Copy size={12} className="opacity-60" />}</button>],
+                ['whatsapp', '+91 8126684451'],
+                ['location', 'New Delhi, IN'],
+              ].map(([k, v]) => (
+                <div key={k as string} className="bg-bg px-4 py-3">
+                  <dt className="text-fg-3 text-[11px]">{k}</dt>
+                  <dd className="mt-1 break-all">{v}</dd>
                 </div>
-              </form>
-            </div>
+              ))}
+            </dl>
           </div>
-
-          {/* ─────────── FOOTER ─────────── */}
-          <footer className="border-t border-paper/10">
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row justify-between items-center gap-4 font-mono text-[11px] text-paper/50">
-              <span>© {YEAR} Abhishek Singh · AI & Data Science Engineer</span>
-              <nav className="flex flex-wrap justify-center gap-5" aria-label="Profiles">
-                {[
-                  ['GitHub', 'https://github.com/Abhi20O1'],
-                  ['LinkedIn', 'https://www.linkedin.com/in/abhishek-singh-sd'],
-                  ['HackerRank', 'https://www.hackerrank.com/profile/abhi28031'],
-                  ['LeetCode', 'https://leetcode.com/u/abhi28031/'],
-                ].map(([label, href]) => (
-                  <a key={label} href={href} target="_blank" rel="noreferrer" className="link-u hover:text-paper">
-                    {label}
-                  </a>
-                ))}
-              </nav>
-            </div>
-          </footer>
         </section>
       </main>
+
+      {/* ─────────── FOOTER ─────────── */}
+      <footer className="border-t border-line">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row justify-between items-center gap-4 font-mono text-[11px] text-fg-3">
+          <span>© {YEAR} Abhishek Singh · AI & Data Science Engineer</span>
+          <nav className="flex flex-wrap justify-center gap-5" aria-label="Profiles">
+            {[
+              ['GitHub', `https://github.com/${GITHUB_USER}`],
+              ['LinkedIn', 'https://www.linkedin.com/in/abhishek-singh-sd'],
+              ['HackerRank', 'https://www.hackerrank.com/profile/abhi28031'],
+              ['LeetCode', 'https://leetcode.com/u/abhi28031/'],
+            ].map(([label, href]) => (
+              <a key={label} href={href} target="_blank" rel="noreferrer" className="link-u hover:text-fg">{label}</a>
+            ))}
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }
