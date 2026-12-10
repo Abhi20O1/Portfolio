@@ -1,24 +1,25 @@
-/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · weakest: S, honed exact technical domain for AI & Data Science */
-/* Hallmark · waive 47b · one frame with user's verified portrait · authentic identity presentation */
-/* Hallmark · copy: verbatim */
-
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
+
+/* ───────────────────────────── Lab Notebook theme ───────────────────────────── */
 
 @theme {
   --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
-  --color-canvas: #090a0d;
-  --color-surface: #0f1117;
-  --color-surface-hover: #151821;
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-border-hover: rgba(255, 255, 255, 0.16);
-  --color-text-main: #f3f4f6;
-  --color-text-muted: #94a3b8;
+  --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-paper: #f2eee5;
+  --color-paper-2: #e8e3d7;
+  --color-ink: #16140f;
+  --color-ink-2: #3d3a32;
+  --color-ink-3: #6b6558;
+  --color-rule: rgba(22, 20, 15, 0.14);
+  --color-signal: #e5481c;
+  --color-signal-ink: #b8360f;
+  --color-night: #13120f;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html {
@@ -28,99 +29,240 @@ html {
 
 body {
   font-family: var(--font-sans);
-  background-color: #090a0d;
-  color: #f3f4f6;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
   width: 100%;
-}
-
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-
-::-webkit-scrollbar-track {
-  background: #090a0d;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  /* engineering graph paper */
+  background-image:
+    linear-gradient(rgba(22, 20, 15, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 20, 15, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 ::selection {
-  background: rgba(99, 102, 241, 0.3);
-  color: #ffffff;
+  background: var(--color-signal);
+  color: #fff;
 }
 
-/* Accessible focus ring */
 :focus-visible {
-  outline: 2px solid #818cf8;
-  outline-offset: 2px;
+  outline: 2px solid var(--color-signal);
+  outline-offset: 3px;
 }
 
-/* Noise overlay */
-.subtle-noise {
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--color-paper); }
+::-webkit-scrollbar-thumb { background: rgba(22, 20, 15, 0.25); border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-signal); }
+
+/* paper grain */
+.grain {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 999;
-  opacity: 0.012;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  z-index: 60;
+  opacity: 0.05;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Motion transition helper rules - strictly avoiding transition: all */
-.smooth-hover {
-  transition-property: color, background-color, border-color, opacity, transform;
-  transition-duration: 200ms;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+/* ───────────── Detection box (hero portrait) ───────────── */
+
+.portrait {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: #0d0d0d;
+  overflow: hidden;
+  cursor: crosshair;
 }
 
-/* Reveal motion with reduced motion support */
-.fade-in-entry {
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: grayscale(0.15) contrast(1.05);
+}
+
+.bbox {
+  position: absolute;
+  left: 34%;
+  top: 8%;
+  width: 32%;
+  height: 47%;
+  border: 1.5px solid var(--color-signal);
+  animation: bbox-lock 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+}
+
+.bbox-label {
+  position: absolute;
+  left: -1.5px;
+  bottom: 100%;
+  white-space: nowrap;
+  background: var(--color-signal);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 4px 6px;
+  animation: fade-in 0.4s ease 1.4s both;
+}
+
+.bbox-corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: #fff;
+  border-style: solid;
+}
+.bbox-corner.tl { top: -4px; left: -4px; border-width: 2px 0 0 2px; }
+.bbox-corner.tr { top: -4px; right: -4px; border-width: 2px 2px 0 0; }
+.bbox-corner.bl { bottom: -4px; left: -4px; border-width: 0 0 2px 2px; }
+.bbox-corner.br { bottom: -4px; right: -4px; border-width: 0 2px 2px 0; }
+
+.scanline {
+  position: absolute;
+  inset-inline: 0;
+  height: 18%;
+  top: -18%;
+  background: linear-gradient(to bottom, transparent, rgba(229, 72, 28, 0.18) 85%, rgba(229, 72, 28, 0.7) 100%);
+  animation: scan 5s linear infinite;
+  pointer-events: none;
+}
+
+.crosshair-x,
+.crosshair-y {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.55);
   opacity: 0;
-  transform: translateY(16px);
-  transition-property: opacity, transform;
-  transition-duration: 500ms;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 200ms ease;
+}
+.crosshair-x { left: 0; right: 0; height: 1px; top: var(--cy, 50%); }
+.crosshair-y { top: 0; bottom: 0; width: 1px; left: var(--cx, 50%); }
+.portrait:hover .crosshair-x,
+.portrait:hover .crosshair-y { opacity: 1; }
+
+.readout {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(0, 0, 0, 0.55);
+  padding: 4px 6px;
+  pointer-events: none;
 }
 
-.fade-in-entry.is-visible {
-  opacity: 1;
-  transform: translateY(0);
+@keyframes bbox-lock {
+  0% { opacity: 0; transform: scale(1.9); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
 }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes scan { to { top: 100%; } }
+@keyframes blink { 50% { opacity: 0; } }
+
+.caret { animation: blink 1.1s steps(1) infinite; }
+
+/* ───────────── Reusable bits ───────────── */
+
+.link-u {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.link-u:hover { background-size: 100% 1px; }
+
+/* project rows: a detection box snaps onto the hovered row */
+.proj-row {
+  position: relative;
+  transition: background-color 200ms ease;
+}
+.proj-row::before {
+  content: "";
+  position: absolute;
+  inset: 6px -10px;
+  border: 1.5px solid var(--color-signal);
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 200ms ease, transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.proj-row:hover::before,
+.proj-row:focus-visible::before { opacity: 1; transform: scale(1); }
+.proj-row:hover .proj-arrow { transform: translate(3px, -3px); color: var(--color-signal); }
+.proj-arrow { transition: transform 250ms cubic-bezier(0.16, 1, 0.3, 1), color 200ms ease; }
+
+/* DataFrame-style tables */
+.df {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.df th {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11px;
+  text-align: left;
+  color: var(--color-ink-3);
+  border-bottom: 1.5px solid var(--color-ink);
+  padding: 10px 14px;
+}
+.df td {
+  padding: 14px;
+  border-bottom: 1px solid var(--color-rule);
+  vertical-align: top;
+}
+.df td.idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-3);
+  width: 1%;
+  padding-right: 4px;
+}
+.df tbody tr { transition: background-color 150ms ease; }
+.df tbody tr:hover { background: rgba(229, 72, 28, 0.06); }
+
+/* reveal */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.reveal.is-visible { opacity: 1; transform: none; }
+
+/* marquee */
+.marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.marquee-track { display: flex; width: max-content; animation: marquee 40s linear infinite; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+/* contact (dark) inputs */
+.field {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(242, 238, 229, 0.25);
+  padding: 10px 0;
+  color: var(--color-paper);
+  font-size: 16px;
+  transition: border-color 200ms ease;
+}
+.field::placeholder { color: rgba(242, 238, 229, 0.35); }
+.field:focus { outline: none; border-bottom-color: var(--color-signal); }
 
 @media (prefers-reduced-motion: reduce) {
-  .fade-in-entry {
-    opacity: 1 !important;
-    transform: none !important;
-    transition: none !important;
-  }
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .bbox, .bbox-label, .scanline, .caret, .marquee-track { animation: none !important; }
+  .scanline { display: none; }
 }
 
-/* Centering React GitHub Calendar */
-.react-activity-calendar {
-  margin: 0 auto !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-}
-
-.react-activity-calendar svg {
-  margin: 0 auto !important;
-}
-
-.react-activity-calendar footer {
-  margin: 0 auto !important;
-  width: 100% !important;
-  display: flex !important;
-  justify-content: space-between !important;
-  color: #64748b !important;
-}
+/* GitHub calendar */
+.react-activity-calendar { margin: 0 auto !important; }
+.react-activity-calendar footer { color: var(--color-ink-3) !important; font-family: var(--font-mono); font-size: 11px; }
