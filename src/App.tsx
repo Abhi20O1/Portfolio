@@ -33,32 +33,76 @@ function Serif({ children, acid = false }: { children: ReactNode; acid?: boolean
   return <span className={`font-serif italic font-normal tracking-[-0.01em] ${acid ? 'text-acid' : ''}`}>{children}</span>;
 }
 
-/** Text that streams in token-by-token like LLM output. */
-function StreamText({ text, delay = 600 }: { text: string; delay?: number }) {
-  const tokens = text.split(/(\s+)/);
-  const [n, setN] = useState(REDUCED ? tokens.length : 0);
+/**
+ * Prompt + answer that type themselves out character by character.
+ * Starts when the panel scrolls into view and replays each time you come back to it.
+ */
+function TypedPrompt({ prompt, answer }: { prompt: string; answer: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [p, setP] = useState(REDUCED ? prompt.length : 0);
+  const [a, setA] = useState(REDUCED ? answer.length : 0);
+  const [run, setRun] = useState(0); // increments each time the panel enters view
+
   useEffect(() => {
     if (REDUCED) return;
-    let i = 0;
-    let iv: ReturnType<typeof setInterval>;
-    const start = setTimeout(() => {
-      iv = setInterval(() => {
-        i += 1;
-        setN(i);
-        if (i >= tokens.length) clearInterval(iv);
-      }, 28);
-    }, delay);
-    return () => { clearTimeout(start); clearInterval(iv); };
-  }, [tokens.length, delay]);
-  const done = n >= tokens.length;
+    const el = ref.current;
+    if (!el) return;
+    let inView = false;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.intersectionRatio >= 0.6 && !inView) { inView = true; setRun((r) => r + 1); }
+      else if (!e.isIntersecting && inView) { inView = false; setP(0); setA(0); }
+    }, { threshold: [0, 0.6] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (REDUCED || run === 0) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let i = 0, j = 0;
+    const typePrompt = () => {
+      i += 1; setP(i);
+      timer = i < prompt.length ? setTimeout(typePrompt, 55 + Math.random() * 50) : setTimeout(typeAnswer, 450);
+    };
+    const typeAnswer = () => {
+      j += 1; setA(j);
+      const ch = answer[j - 1];
+      const pause = ch === '.' || ch === ',' ? 160 : 14 + Math.random() * 22;
+      if (j < answer.length) timer = setTimeout(typeAnswer, pause);
+    };
+    timer = setTimeout(typePrompt, 350);
+    return () => clearTimeout(timer);
+  }, [run, prompt, answer]);
+
+  const typingPrompt = p < prompt.length;
+  const done = a >= answer.length;
+  const cursor = (blink: boolean) => (
+    <span className={`inline-block w-2 h-[1.05em] align-[-0.15em] ml-0.5 bg-acid ${blink ? 'caret' : ''}`} />
+  );
+
   return (
-    <span>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden>
-        {tokens.slice(0, n).join('')}
-        <span className={`inline-block w-2 h-[1.05em] align-[-0.15em] ml-0.5 bg-acid ${done ? 'caret' : ''}`} />
-      </span>
-    </span>
+    <div ref={ref} className="panel max-w-2xl">
+      <div className="px-4 py-2.5 border-b border-line font-mono text-[12px] text-fg-3 flex items-center gap-2">
+        <span className="text-acid">&gt;&gt;&gt;</span>
+        <span>
+          model.generate(<span className="text-hot">"{prompt.slice(0, p)}</span>
+          {typingPrompt && <span className="inline-block w-[7px] h-[1.1em] align-[-0.2em] bg-fg-2 caret" />}
+          {!typingPrompt && <span className="text-hot">"</span>})
+        </span>
+        <span className="ml-auto text-[10.5px]">{done ? 'finished · 0.4s' : a > 0 ? 'generating…' : typingPrompt && p > 0 ? 'typing…' : 'ready'}</span>
+      </div>
+      <p className="px-4 py-4 text-[17px] sm:text-lg leading-relaxed text-fg">
+        <span className="sr-only">{answer}</span>
+        <span className="relative block" aria-hidden>
+          {/* invisible copy reserves the final height so nothing jumps while typing */}
+          <span className="invisible">{answer}&nbsp;&nbsp;</span>
+          <span className="absolute inset-0">
+            {answer.slice(0, a)}
+            {!typingPrompt && cursor(done || a === 0)}
+          </span>
+        </span>
+      </p>
+    </div>
   );
 }
 
@@ -159,6 +203,31 @@ function ArchitectureGraph() {
   const nodeRefs = useRef(new Map<string, HTMLElement>());
   const [geo, setGeo] = useState<{ w: number; h: number; pts: Record<string, { l: number; r: number; y: number }> }>({ w: 0, h: 0, pts: {} });
   const [focus, setFocus] = useState<string | null>(null);
+  // Autoplay: a "forward pass" walks one unit per layer, lighting it up, then starts a new path.
+  const [auto, setAuto] = useState<{ path: string[]; step: number }>({ path: [], step: 0 });
+  const hovering = useRef(false);
+
+  useEffect(() => {
+    if (REDUCED) return;
+    const randomPath = () => STACK.map((l, li) => `${li}:${l.tools[Math.floor(Math.random() * l.tools.length)]}`);
+    let path = randomPath();
+    let step = 0;
+    let visible = false;
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
+    if (wrapRef.current) io.observe(wrapRef.current);
+    const iv = setInterval(() => {
+      if (!visible || hovering.current) return;
+      step += 1;
+      if (step > STACK.length + 2) { path = randomPath(); step = 1; }
+      setAuto({ path, step });
+    }, 600);
+    return () => { clearInterval(iv); io.disconnect(); };
+  }, []);
+
+  const autoNodes = new Set(focus ? [] : auto.path.slice(0, auto.step));
+  const autoEdges = new Set<string>();
+  if (!focus) for (let i = 0; i < Math.min(auto.step, auto.path.length) - 1; i++) autoEdges.add(`${auto.path[i]}-${auto.path[i + 1]}`);
+  const shownPath = auto.path.slice(0, Math.min(auto.step, auto.path.length));
 
   const measure = useCallback(() => {
     const wrap = wrapRef.current;
@@ -194,7 +263,7 @@ function ArchitectureGraph() {
   }
 
   const isOn = (key: string) => {
-    if (!focus) return false;
+    if (!focus) return autoNodes.has(key);
     if (key === focus) return true;
     const fl = Number(focus.split(':')[0]);
     const kl = Number(key.split(':')[0]);
@@ -205,9 +274,28 @@ function ArchitectureGraph() {
     <div ref={wrapRef} className={`arch-graph relative ${focus ? 'has-focus' : ''}`}>
       <svg className="absolute inset-0 pointer-events-none hidden lg:block" width={geo.w} height={geo.h} aria-hidden>
         {edges.map((e) => (
-          <path key={`${e.a}-${e.b}`} d={e.d} className={`arch-edge ${focus && (e.a === focus || e.b === focus) ? 'on' : ''}`} />
+          <path
+            key={`${e.a}-${e.b}`}
+            d={e.d}
+            className={`arch-edge ${focus && (e.a === focus || e.b === focus) ? 'on' : ''} ${autoEdges.has(`${e.a}-${e.b}`) ? 'flow' : ''}`}
+          />
         ))}
       </svg>
+      {!REDUCED && (
+        <div className="relative mb-8 font-mono text-[12px] text-fg-3 min-h-5 flex flex-wrap items-center gap-x-2" aria-hidden>
+          <span className="text-acid">forward:</span>
+          {focus ? (
+            <span className="text-fg">{focus.split(':')[1]} <span className="text-fg-3">· inspecting connections</span></span>
+          ) : (
+            shownPath.map((k, i) => (
+              <span key={k} className="flex items-center gap-2">
+                {i > 0 && <span className="text-fg-3">→</span>}
+                <span className={i === shownPath.length - 1 ? 'text-acid' : 'text-fg'}>{k.split(':')[1]}</span>
+              </span>
+            ))
+          )}
+        </div>
+      )}
       <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-20">
         {STACK.map((layer, li) => (
           <div key={layer.domain}>
@@ -222,8 +310,8 @@ function ArchitectureGraph() {
                     key={t}
                     ref={(el) => { if (el) nodeRefs.current.set(key, el); else nodeRefs.current.delete(key); }}
                     className={`neuron lg:w-fit ${isOn(key) ? 'on' : ''}`}
-                    onMouseEnter={() => setFocus(key)}
-                    onMouseLeave={() => setFocus(null)}
+                    onMouseEnter={() => { hovering.current = true; setFocus(key); }}
+                    onMouseLeave={() => { hovering.current = false; setFocus(null); }}
                   >
                     {t}
                   </span>
@@ -245,64 +333,114 @@ const LANG_COLORS: Record<string, string> = {
   'C++': '#c9a0ff',
 };
 const LANG_CENTERS: Record<string, [number, number]> = {
-  Python: [30, 22],
-  'Jupyter Notebook': [66, 44],
-  TypeScript: [28, 52],
-  JavaScript: [28, 52],
-  'C++': [74, 16],
+  Python: [20, 22],
+  'Jupyter Notebook': [50, 48],
+  TypeScript: [16, 72],
+  JavaScript: [16, 72],
+  'C++': [70, 14],
 };
 const langColor = (l: string | null) => LANG_COLORS[l ?? ''] ?? '#a9aaa4';
 
-/** Projects placed in a 2-D "latent space", clustered by language. */
-function EmbeddingMap({ projects, active, setActive }: { projects: GitHubRepo[]; active: string | number | null; setActive: (id: string | number | null) => void }) {
-  const pts = projects.map((p) => {
-    const c = LANG_CENTERS[p.language ?? ''] ?? [50 + (hash01(p.language ?? 'x') - 0.5) * 40, 35];
-    return { p, x: c[0] + (hash01(p.title, 1) - 0.5) * 24, y: c[1] + (hash01(p.title, 2) - 0.5) * 22 };
+const MAP_W = 100, MAP_H = 84, CHAR_W = 1.52;
+const shortTitle = (t: string) => (t.length > 26 ? t.slice(0, 25) + '…' : t);
+
+/** All repositories placed in a 2-D "latent space", clustered by language. Featured ones are highlighted. */
+function EmbeddingMap({
+  repos, featured, active, setActive,
+}: {
+  repos: GitHubRepo[];
+  featured: Set<string | number>;
+  active: string | number | null;
+  setActive: (id: string | number | null) => void;
+}) {
+  const pts = repos.map((p) => {
+    const c = LANG_CENTERS[p.language ?? ''] ?? [40 + hash01(p.language ?? 'x') * 30, 70];
+    const label = shortTitle(p.title);
+    return {
+      p, label,
+      w: label.length * CHAR_W + 3.5, // point + gap + label width, in map units
+      x: c[0] + (hash01(p.title, 1) - 0.5) * 22,
+      y: c[1] + (hash01(p.title, 2) - 0.5) * 20,
+    };
   });
-  // Relax overlapping points/labels (labels run ~28 units to the right of each point).
-  for (let it = 0; it < 80; it++) {
+  // Relax: push apart any two labels whose boxes overlap, keep everything inside the frame.
+  for (let it = 0; it < 160; it++) {
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
         const a = pts[i], b = pts[j];
-        const dx = b.x - a.x, dy = b.y - a.y;
-        if (Math.abs(dx) < 30 && Math.abs(dy) < 7) {
-          const push = (7 - Math.abs(dy)) / 2 + 0.1;
-          const s = dy >= 0 ? 1 : -1;
+        const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x - 1.5, b.x - 1.5);
+        const dy = b.y - a.y;
+        if (overlapX > 0 && Math.abs(dy) < 4.6) {
+          const push = (4.6 - Math.abs(dy)) / 2 + 0.05;
+          const s = dy === 0 ? (i % 2 ? 1 : -1) : Math.sign(dy);
           a.y -= push * s; b.y += push * s;
-          a.x -= Math.sign(dx || 1) * 0.3; b.x += Math.sign(dx || 1) * 0.3;
         }
       }
     }
-    for (const q of pts) { q.x = Math.min(64, Math.max(5, q.x)); q.y = Math.min(64, Math.max(6, q.y)); }
+    for (const q of pts) {
+      q.x = Math.min(MAP_W - q.w - 1, Math.max(3, q.x));
+      q.y = Math.min(MAP_H - 4, Math.max(5, q.y));
+    }
   }
-  const langs = Array.from(new Set(projects.map((p) => p.language ?? 'Other')));
-  const noise = Array.from({ length: 70 }, (_, i) => [hash01('n' + i, 3) * 100, hash01('n' + i, 4) * 70]);
+  const langs = Array.from(new Set(repos.map((p) => p.language ?? 'Other')));
+  const noise = Array.from({ length: 80 }, (_, i) => [hash01('n' + i, 3) * MAP_W, hash01('n' + i, 4) * MAP_H]);
 
   return (
     <div className="panel ticks p-4 sm:p-5">
       <div className="flex items-center justify-between font-mono text-[11px] text-fg-3 mb-3">
-        <span>umap(repos) · n={projects.length}</span>
-        <span>dim_1 × dim_2</span>
+        <span>umap(all_repos) · n={repos.length}</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 border border-acid" /> featured</span>
       </div>
-      <svg viewBox="0 0 100 70" className="w-full h-auto" aria-hidden>
-        {noise.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={0.35} fill="rgba(236,235,230,0.18)" />)}
-        {[20, 40, 60, 80].map((x) => <line key={x} x1={x} x2={x} y1={0} y2={70} stroke="rgba(236,235,230,0.05)" strokeWidth={0.2} />)}
-        {[17.5, 35, 52.5].map((y) => <line key={y} x1={0} x2={100} y1={y} y2={y} stroke="rgba(236,235,230,0.05)" strokeWidth={0.2} />)}
-        {pts.map(({ p, x, y }) => {
+      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} className="w-full h-auto" role="group" aria-label="Map of all repositories">
+        {noise.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={0.35} fill="rgba(236,235,230,0.16)" />)}
+        {[20, 40, 60, 80].map((x) => <line key={x} x1={x} x2={x} y1={0} y2={MAP_H} stroke="rgba(236,235,230,0.05)" strokeWidth={0.2} />)}
+        {[21, 42, 63].map((y) => <line key={y} x1={0} x2={MAP_W} y1={y} y2={y} stroke="rgba(236,235,230,0.05)" strokeWidth={0.2} />)}
+        {pts.map(({ p, x, y, label }) => {
           const on = active === p.id;
+          const feat = featured.has(p.id);
           const col = langColor(p.language);
           return (
-            <g key={p.id} onMouseEnter={() => setActive(p.id)} onMouseLeave={() => setActive(null)} style={{ cursor: 'pointer' }}>
-              <circle cx={x} cy={y} r={6} fill="transparent" />
-              {on && <rect x={x - 4} y={y - 4} width={8} height={8} fill="none" stroke={col} strokeWidth={0.35} />}
-              <circle className="emb-point" cx={x} cy={y} r={on ? 1.8 : 1.2} fill={col} />
-              <text x={x + 2.6} y={y + 0.9} fontSize={2.5} fill={on ? '#ecebe6' : 'rgba(236,235,230,0.55)'} fontFamily="Geist Mono, monospace" style={{ textTransform: 'capitalize' }}>
-                {p.title.length > 20 ? p.title.slice(0, 19) + '…' : p.title}
+            <a
+              key={p.id}
+              href={p.html_url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`${p.title} (${p.language ?? 'repository'})`}
+              onMouseEnter={() => setActive(p.id)}
+              onMouseLeave={() => setActive(null)}
+              onFocus={() => setActive(p.id)}
+              onBlur={() => setActive(null)}
+            >
+              <rect x={x - 2} y={y - 2.4} width={label.length * CHAR_W + 5} height={4.8} fill="transparent" />
+              {on && <rect x={x - 2.6} y={y - 2.6} width={5.2} height={5.2} fill="none" stroke={col} strokeWidth={0.3} />}
+              {feat && !on && <circle cx={x} cy={y} r={2.1} fill="none" stroke={col} strokeWidth={0.22} strokeOpacity={0.7} />}
+              <circle className="emb-point" cx={x} cy={y} r={on ? 1.5 : feat ? 1.15 : 0.85} fill={col} fillOpacity={feat || on ? 1 : 0.7} />
+              <text
+                x={x + 2.6}
+                y={y + 0.85}
+                fontSize={2.3}
+                fill={on ? '#ecebe6' : feat ? 'rgba(236,235,230,0.78)' : 'rgba(236,235,230,0.42)'}
+                fontFamily="Geist Mono, monospace"
+                style={{ textTransform: 'capitalize' }}
+              >
+                {label}
               </text>
-            </g>
+            </a>
           );
         })}
       </svg>
+      <div className="mt-3 pt-3 border-t border-line min-h-[3.25rem] text-[13px] leading-snug line-clamp-2">
+        {(() => {
+          const r = repos.find((x) => x.id === active);
+          if (!r) return <span className="font-mono text-[11px] text-fg-3">hover a point to inspect · click to open on GitHub</span>;
+          return (
+            <>
+              <span className="font-medium capitalize text-fg">{r.title}</span>
+              <span className="text-fg-2"> — {r.description || 'No description yet.'}</span>
+            </>
+          );
+        })()}
+      </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-fg-3">
         {langs.map((l) => (
           <span key={l} className="flex items-center gap-1.5">
@@ -318,6 +456,7 @@ function EmbeddingMap({ projects, active, setActive }: { projects: GitHubRepo[];
 
 export default function App() {
   const [projects, setProjects] = useState<GitHubRepo[]>([]);
+  const [allRepos, setAllRepos] = useState<GitHubRepo[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeProject, setActiveProject] = useState<string | number | null>(null);
   const [algoPlatform, setAlgoPlatform] = useState<'hackerrank' | 'leetcode'>('hackerrank');
@@ -385,12 +524,24 @@ export default function App() {
   useEffect(() => {
     async function fetchProjects() {
       try {
-        const res = await fetch(`https://api.github.com/users/${GITHUB_USER}/repos?sort=updated&per_page=12`);
+        const res = await fetch(`https://api.github.com/users/${GITHUB_USER}/repos?sort=updated&per_page=100`);
         const data = await res.json();
         if (!Array.isArray(data)) throw new Error('GitHub API limit exceeded');
 
-        const skip = new Set([GITHUB_USER.toLowerCase(), 'fastapi', 'portfolio']);
-        const filtered = data.filter((r: any) => !skip.has(r.name.toLowerCase()) && !r.fork);
+        // Everything you own goes on the map (minus the profile-README repo).
+        const own = data.filter((r: any) => !r.fork && r.name.toLowerCase() !== GITHUB_USER.toLowerCase());
+        const toRepo = (r: any): GitHubRepo => ({
+          id: r.id,
+          title: r.name.replace(/[-_]/g, ' '),
+          html_url: r.html_url,
+          language: r.language,
+          stars: r.stargazers_count,
+          description: r.description || '',
+        });
+
+        // The 6 most recently updated project repos get a full row with a README summary.
+        const skip = new Set(['fastapi', 'portfolio']);
+        const filtered = own.filter((r: any) => !skip.has(r.name.toLowerCase()));
         const repos = await Promise.all(
           filtered.slice(0, 6).map(async (repo: any) => {
             let readmeText = '';
@@ -413,9 +564,13 @@ export default function App() {
             };
           })
         );
-        setProjects(repos.length ? repos : FALLBACK_PROJECTS);
+        const top = repos.length ? repos : FALLBACK_PROJECTS;
+        const byId = new Map(top.map((r) => [r.id, r]));
+        setProjects(top);
+        setAllRepos(own.length ? own.map((r: any) => byId.get(r.id) ?? toRepo(r)) : top);
       } catch {
         setProjects(FALLBACK_PROJECTS);
+        setAllRepos(FALLBACK_PROJECTS);
       } finally {
         setLoading(false);
       }
@@ -491,13 +646,11 @@ export default function App() {
                 <Serif acid>Singh</Serif>
               </h1>
 
-              <div className="mt-8 panel max-w-2xl">
-                <div className="px-4 py-2.5 border-b border-line font-mono text-[12px] text-fg-3 flex items-center gap-2">
-                  <span className="text-acid">&gt;&gt;&gt;</span> model.generate(<span className="text-hot">"who are you?"</span>)
-                </div>
-                <p className="px-4 py-4 text-[17px] sm:text-lg leading-relaxed text-fg min-h-[9rem] sm:min-h-[6.5rem]">
-                  <StreamText text="AI Engineer & Data Scientist. I specialize in data cleaning & feature engineering, scalable system architecture design, and high-performance ML pipelines across healthcare and computer vision." />
-                </p>
+              <div className="mt-8">
+                <TypedPrompt
+                  prompt="who are you?"
+                  answer="I'm Abhishek, an AI Engineer & Data Scientist. I specialize in data cleaning & feature engineering, scalable system architecture design, and high-performance ML pipelines across healthcare and computer vision."
+                />
               </div>
 
               <div className="mt-6 flex flex-wrap gap-1.5 font-mono text-[11px]">
@@ -730,7 +883,7 @@ export default function App() {
               index={4}
               cmd={`github.repos("${GITHUB_USER}")`}
               title={<>Latent <Serif>space</Serif></>}
-              sub="Recent repositories, embedded and clustered by language."
+              sub="Every repository, embedded and clustered by language. The six latest are featured on the right."
               aside={
                 <a href={`https://github.com/${GITHUB_USER}`} target="_blank" rel="noreferrer" className="link-u font-mono text-xs text-fg-2 hover:text-fg inline-flex items-center gap-1 self-start sm:self-auto">
                   all repositories <ArrowUpRight size={13} />
@@ -746,7 +899,7 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
                 <div className="lg:col-span-5">
                   <div className="lg:sticky lg:top-28">
-                    <EmbeddingMap projects={projects} active={activeProject} setActive={setActiveProject} />
+                    <EmbeddingMap repos={allRepos} featured={new Set(projects.map((p) => p.id))} active={activeProject} setActive={setActiveProject} />
                   </div>
                 </div>
                 <ul className="lg:col-span-7 border-t border-line">
